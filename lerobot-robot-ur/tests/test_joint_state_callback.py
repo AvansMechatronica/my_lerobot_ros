@@ -4,6 +4,7 @@ from lerobot_robot_ur.config_ur import UrConfig
 from lerobot_robot_ur.ros_interface_ur import ROS2Interface
 
 
+
 def test_joint_state_callback_merges_arm_and_gripper_messages():
     interface = ROS2Interface(UrConfig())
     interface._joint_state_callback(
