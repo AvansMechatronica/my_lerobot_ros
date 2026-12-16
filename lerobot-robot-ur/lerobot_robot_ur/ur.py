@@ -167,13 +167,14 @@ class Ur(Robot):
                 action[key] = 0.0
         # print(f"Final action sent: {action}")
 
-## prints toegevoegd        
-        print("ACTION WRITTEN TO DATASET:")
-        print(action)
-        print(
-             "gripper =", action.get("gripper"),
-             "gripper_joint =", action.get("gripper_joint")
-        )
+## prints toegevoegd
+        if 0:        
+            print("ACTION WRITTEN TO DATASET:")
+            print(action)
+            print(
+                "gripper =", action.get("gripper"),
+                "gripper_joint =", action.get("gripper_joint")
+            )
         return action
 
 
