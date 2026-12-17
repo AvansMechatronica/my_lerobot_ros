@@ -1,7 +1,8 @@
+# No cameras here: teleoperation does not use the image, and waiting for a frame
+# in get_observation() costs up to ~33 ms per cycle. Use the record script for datasets.
 lerobot-teleoperate \
   --robot.type=lerobot_robot_ur \
   --teleop.type=lerobot_teleoperator_teachbot \
   --display_data=false \
-  --robot.cameras="{ front: {type: opencv, index_or_path: /dev/video6, width: 640, height: 480, fps: 30}}" \
-  --fps=10 \
+  --fps=30 \
   --robot.ros2_interface.sim=true

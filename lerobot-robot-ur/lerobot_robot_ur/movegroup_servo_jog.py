@@ -54,10 +54,12 @@ class Movegroup2ServoJog:
         self._jog_pub = self._node.create_publisher(
             JointJog,
             self.config.ros2_interface.servo_delta_joint_cmds,
+            # Only the newest command matters: never queue up stale commands.
             qos.QoSProfile(
                 durability=qos.QoSDurabilityPolicy.VOLATILE,
                 reliability=qos.QoSReliabilityPolicy.RELIABLE,
-                history=qos.QoSHistoryPolicy.KEEP_ALL,
+                history=qos.QoSHistoryPolicy.KEEP_LAST,
+                depth=1,
             ),
             callback_group=self._callback_group,
         )
@@ -66,10 +68,12 @@ class Movegroup2ServoJog:
         self._jog_pub_gripper = self._node.create_publisher(
             Float64,
             "/robotiq_gripper_controller/set_joint_state",
+            # Only the newest command matters: never queue up stale commands.
             qos.QoSProfile(
                 durability=qos.QoSDurabilityPolicy.VOLATILE,
                 reliability=qos.QoSReliabilityPolicy.RELIABLE,
-                history=qos.QoSHistoryPolicy.KEEP_ALL,
+                history=qos.QoSHistoryPolicy.KEEP_LAST,
+                depth=1,
             ),
             callback_group=self._callback_group,
         )
@@ -84,7 +88,10 @@ class Movegroup2ServoJog:
         self._enable_req = SetBool.Request(data=False)
         self._disable_req = SetBool.Request(data=True)
         self._jog_type_req = ServoCommandType.Request(command_type=ServoCommandType.Request.JOINT_JOG)
-        self.previous_time = self._node.get_clock().now()
+        # Set on the first send_action, so the connect() wait does not end up in the first dt.
+        self.previous_time = None
+        self._previous_target = None
+        self._last_enable_attempt = None
 
     
 
@@ -119,14 +126,12 @@ class Movegroup2ServoJog:
         return bool(result and result.success)
 
     def send_action(self, action: dict[str, Any], last_joint_state: dict[str, dict[str, float]] | None) -> dict[str, Any]:
-        """ calcualte differences between current joint state and target joint state, then send as a jog command  """
-        """ calculate velocities for each joint based on the difference and a gain factor, then send as a jog command  """
-        # print("Received action:", action)
-        # print("Current joint state:", last_joint_state)
-        time = self._node.get_clock().now()
-        dt = (time - self.previous_time).nanoseconds / 1e9
-        if dt <= 0.0:
-            logger.warning("Non-positive time difference between commands, skipping jog command.")            
+        """Convert a joint position target into a JointJog velocity command.
+
+        velocity = feedforward + kp * (target - measured)
+        The feedforward is the velocity of the teleop target itself, so the robot does not
+        lag behind; the P-term only corrects the remaining error.
+        """
         joint_positions = action.get("joint_positions")
         if joint_positions is None:
             raise ValueError("Action must contain 'joint_positions' key.")
@@ -134,23 +139,38 @@ class Movegroup2ServoJog:
             logger.warning("Joint state not available yet, skipping jog command.")
             return {}
 
-
+        cfg = self.config.ros2_interface
+        now = self._node.get_clock().now()
+        if self.previous_time is None:
+            dt = None  # first command: no valid period yet, no feedforward
+        else:
+            dt = (now - self.previous_time).nanoseconds / 1e9
+            if dt <= 0.0:
+                logger.warning("Non-positive time difference between commands, skipping jog command.")
+                return {}
+            dt = min(max(dt, cfg.jog_min_dt), cfg.jog_max_dt)
 
         current_positions = [
             float(last_joint_state["position"].get(joint_name, 0.0))
-            for joint_name in self.config.ros2_interface.arm_joint_names
+            for joint_name in cfg.arm_joint_names
         ]
-        target_positions = joint_positions
+        target_positions = [float(p) for p in joint_positions]
         displacements = [target - current for target, current in zip(target_positions, current_positions)]
-        #print("Position displacements:", displacements)
-        """ velocity = position_difference / dt """       
-        velocities = [diff / dt for diff in displacements]
-        if any(abs(vel) > self.config.ros2_interface.max_joint_jog_velocity for vel in velocities):
-            #logger.warning("Calculated velocity exceeds max_joint_jog_velocity, scaling down.")
-            scale = self.config.ros2_interface.max_joint_jog_velocity / max(abs(vel) for vel in velocities)
+
+        velocities = [cfg.jog_kp * diff for diff in displacements]
+
+        if cfg.jog_feedforward and dt is not None and self._previous_target is not None:
+            steps = [t - p for t, p in zip(target_positions, self._previous_target)]
+            # A large step is a jump (e.g. teachbot enabled), not a motion: skip feedforward then.
+            if max(abs(s) for s in steps) <= cfg.jog_feedforward_max_step:
+                velocities = [v + s / dt for v, s in zip(velocities, steps)]
+
+        max_vel = max(abs(vel) for vel in velocities)
+        if max_vel > cfg.max_joint_jog_velocity:
+            scale = cfg.max_joint_jog_velocity / max_vel
             velocities = [vel * scale for vel in velocities]
-        #print("Calculated velocities:", velocities)             
-        self.jog(displacements, velocities, dt, enable_if_disabled=True)
+
+        self.jog(displacements, velocities, dt if dt is not None else 0.0, enable_if_disabled=True)
 
         # Send gripper command (controller expects scale defined in config)
         gripper_val = None
@@ -165,16 +185,19 @@ class Movegroup2ServoJog:
             gripper_msg = Float64()
             gripper_msg.data = float(controller_val)
             self._jog_pub_gripper.publish(gripper_msg)
-      
 
-        self.previous_time = time
+        self.previous_time = now
+        self._previous_target = target_positions
         return {}
-
-        
 
     def jog(self, displacements, velocities, duration, enable_if_disabled=True):
         if enable_if_disabled and not self._enabled:
-            self.enable()
+            # Retry at most every 2 s with a short timeout: a blocking enable() every cycle
+            # would drop the teleop loop to ~1 Hz.
+            now = self._node.get_clock().now()
+            if self._last_enable_attempt is None or (now - self._last_enable_attempt).nanoseconds > 2e9:
+                self._last_enable_attempt = now
+                self.enable(wait_for_server_timeout_sec=0.1)
         self._jog_msg.header.stamp = self._node.get_clock().now().to_msg()
         self._jog_msg.header.frame_id = self.config.ros2_interface.base_link    
         self._jog_msg.joint_names = list(self.config.ros2_interface.arm_joint_names)

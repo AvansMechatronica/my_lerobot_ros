@@ -21,6 +21,7 @@ from typing import Any
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import Executor, SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import QoSProfile, QoSHistoryPolicy, QoSReliabilityPolicy
 from sensor_msgs.msg import JointState
 
 from control_msgs.action import GripperCommand
@@ -31,9 +32,18 @@ from .movegroup_servo_jog import Movegroup2ServoJog
 from .movegroup_servo_pose import Movegroup2ServoPose
 from .movegroup_follow_joint_trajectory import Movegroup2FollowJointTrajectory
 from .native_joint_position_control import NativeJointPositionControl
+from .direct_joint_position_control import DirectJointPositionControl
 
 
 logger = logging.getLogger(__name__)
+
+# Only the newest joint state is used; at 500 Hz from the UR driver a deeper reliable
+# queue makes Python process stale messages. BEST_EFFORT also matches reliable publishers.
+_LATEST_STATE_QOS = QoSProfile(
+    history=QoSHistoryPolicy.KEEP_LAST,
+    depth=1,
+    reliability=QoSReliabilityPolicy.BEST_EFFORT,
+)
 
 
 class ROS2Interface:
@@ -98,6 +108,12 @@ class ROS2Interface:
                 config=self.config,
                 callback_group=self._callback_group,
             )
+        elif self.config.ros2_interface.action_type == ActionType.DIRECT_JOINT_POSITION:
+            self.ros_control = DirectJointPositionControl(
+                node=self.robot_node,
+                config=self.config,
+                callback_group=self._callback_group,
+            )
         elif self.config.ros2_interface.action_type == ActionType.JOINT_POSITION:
             self.ros_control = NativeJointPositionControl(
                 node=self.robot_node,
@@ -133,14 +149,14 @@ class ROS2Interface:
             JointState,
             "/joint_states",
             self._joint_state_callback,
-            10,
+            _LATEST_STATE_QOS,
         )
 # zelf toegevoegd
         self.gripper_joint_state_sub = self.robot_node.create_subscription(
             JointState,
             "/robotiq_gripper_controller/joint_states",
             self._gripper_state_callback,
-            10,
+            _LATEST_STATE_QOS,
         )     
 
         # Create and start the executor in a separate thread

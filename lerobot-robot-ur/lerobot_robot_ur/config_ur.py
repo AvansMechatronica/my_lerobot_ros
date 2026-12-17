@@ -13,6 +13,7 @@ class ActionType(Enum):
     MOVEGROUP_SERVO_TWIST = "movegroup_servo_twist"
     MOVEGROUP_SERVO_POSE = "movegroup_servo_pose"
     MOVEGROUP_SERVO_JOG = "movegroup_servo_jog"
+    DIRECT_JOINT_POSITION = "direct_joint_position"
 
 @dataclass
 class ROS2InterfaceConfig:
@@ -41,6 +42,32 @@ class ROS2InterfaceConfig:
     max_angular_velocity: float = 10    #0.25  10
     # Maximum commanded joint speed in radians/second for MoveIt Servo joint jog mode.
     max_joint_jog_velocity: float = 200    #5.0  200
+    # MoveIt Servo joint jog controller: velocity = feedforward + jog_kp * (target - measured).
+    # Proportional gain [1/s]. 10 matches the old behaviour at --fps=10 (gain was 1/dt).
+    jog_kp: float = 10.0
+    # Add the teleop target velocity ((target_k - target_{k-1}) / dt) so the robot follows without lag.
+    jog_feedforward: bool = True
+    # Target step [rad] above which a cycle is treated as a jump (e.g. enabling the teachbot):
+    # no feedforward for that cycle, the P-term handles it.
+    jog_feedforward_max_step: float = 0.2
+    # Bounds on the measured loop period [s] used for the velocity calculation.
+    jog_min_dt: float = 0.001
+    jog_max_dt: float = 0.2
+    # DIRECT_JOINT_POSITION: limited position streaming to joint_position_controller_commands.
+    # Rate of the limiter/publisher [Hz]; match the controller_manager update_rate (125 Hz on a CB-series UR5).
+    direct_control_rate_hz: float = 125.0
+    # Max commanded joint speed [rad/s] (UR5 hardware max is ~3.14).
+    direct_max_velocity: float = 1.5
+    # Max commanded joint acceleration [rad/s^2].
+    direct_max_acceleration: float = 8.0
+    # Linear zone gain near the target [1/s]; higher follows tighter, lower is smoother.
+    direct_kp: float = 20.0
+    # No new target for this long [s]: brake to a stop and hold.
+    direct_stale_timeout: float = 0.25
+    # Command more than this ahead of the measured position [rad]: robot is not following, stop.
+    direct_max_tracking_error: float = 0.25
+    # After such a fault: command the measured position (hold) for this long [s], then re-sync.
+    direct_fault_hold_time: float = 1.0
     # UR5/UR10 joint limits in radians (example: UR5)
     min_joint_positions: list[float] = field(default_factory=lambda: [
         -6.283185307179586,  # shoulder_pan_joint
@@ -130,8 +157,9 @@ class UrROS2InterfaceConfig(ROS2InterfaceConfig):
     #action_type: ActionType = ActionType.MOVEGROUP_FOLLOW_JOINT_TRAJECTION # Tested: Oke
     #action_type: ActionType = ActionType.MOVEGROUP_SERVO_TWIST # Tested: Oke
     #action_type: ActionType = ActionType.MOVEGROUP_SERVO_POSE # Not Tested
+    #action_type: ActionType = ActionType.MOVEGROUP_SERVO_JOG # Tested: Oke, maar max ~0.25 rad/s (Servo rekent vanaf gemeten positie)
     # Default UR control mode; can be changed for experiments/tests.
-    action_type: ActionType = ActionType.MOVEGROUP_SERVO_JOG # Tested: Oke
+    action_type: ActionType = ActionType.DIRECT_JOINT_POSITION  # Zonder Servo: geen collision checking!
 
 
 

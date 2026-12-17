@@ -87,7 +87,7 @@ class Ur(Robot):
         if not self.is_connected:
             raise DeviceNotConnectedError(f"{self} is not connected.")
 
-        if(self.config.ros2_interface.action_type in (ActionType.JOINT_POSITION, ActionType.MOVEGROUP_FOLLOW_JOINT_TRAJECTION, ActionType.MOVEGROUP_SERVO_JOG)):
+        if(self.config.ros2_interface.action_type in (ActionType.JOINT_POSITION, ActionType.MOVEGROUP_FOLLOW_JOINT_TRAJECTION, ActionType.MOVEGROUP_SERVO_JOG, ActionType.DIRECT_JOINT_POSITION)):
             # Use lookup_joint_names_from_telop for mapping
             lookup = getattr(self.config.ros2_interface, "lookup_joint_names_from_telop", {})
             offsets = getattr(self.config.ros2_interface, "target_degree_offsets", {})

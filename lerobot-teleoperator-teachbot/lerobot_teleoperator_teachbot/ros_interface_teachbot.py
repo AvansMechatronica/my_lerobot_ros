@@ -24,6 +24,7 @@ from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import Executor, SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import QoSProfile, QoSHistoryPolicy, QoSReliabilityPolicy
 from rclpy.publisher import Publisher
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64MultiArray
@@ -116,7 +117,9 @@ class ROS2Interface:
             JointState,
             self.config.target_joint_state_topic,
             self._target_joint_state_callback,
-            10,
+            # Robot /joint_states runs at up to 500 Hz and is only used for the alignment check:
+            # keep just the newest message.
+            QoSProfile(history=QoSHistoryPolicy.KEEP_LAST, depth=1, reliability=QoSReliabilityPolicy.BEST_EFFORT),
         )     
 
         # Create and start the executor in a separate thread
