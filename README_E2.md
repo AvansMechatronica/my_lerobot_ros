@@ -122,12 +122,14 @@ source .venv/bin/activate
 lerobot-teleoperate \
   --robot.type=lerobot_robot_ur \
   --teleop.type=lerobot_teleoperator_teachbot \
-  --fps=75
+  --fps=30
 ```
+
+Dit commando staat ook in `scripts/teleoperate.bash`. Geef bij teleoperatie zonder dataset geen camera mee: het wachten op een camerabeeld kost tot ca. 33 ms per cyclus.
 
 #### Actietype kiezen
 
-Het actietype bepaalt hoe de UR-robot de commando's verwerkt. De standaardwaarde in `UrROS2InterfaceConfig` is `movegroup_servo_jog`. Je kunt de waarde aanpassen in `lerobot-robot-ur/lerobot_robot_ur/config_ur.py` of als optie meegeven aan `lerobot-teleoperate`:
+Het actietype bepaalt hoe de UR-robot de commando's verwerkt. De standaardwaarde in `UrROS2InterfaceConfig` is `direct_joint_position`. In LeLab kies je de modus per robotprofiel bij **UR control mode**. Je kunt de waarde aanpassen in `lerobot-robot-ur/lerobot_robot_ur/config_ur.py` of als optie meegeven aan `lerobot-teleoperate`:
 
 ```bash
 lerobot-teleoperate \
@@ -137,13 +139,14 @@ lerobot-teleoperate \
   --fps=15
 ```
 
-Gebruik voor `movegroup_servo_twist` een teleoperator die lineaire en hoek-snelheden aanlevert. De Teachbot-teleoperator levert joint-posities aan en is daarom niet compatibel met deze twist-modus. Gebruik voor de Teachbot de standaardmodus `movegroup_servo_jog`.
+Gebruik voor `movegroup_servo_twist` een teleoperator die lineaire en hoek-snelheden aanlevert. De Teachbot-teleoperator levert joint-posities aan en is daarom niet compatibel met deze twist-modus. Gebruik voor de Teachbot de standaardmodus `direct_joint_position`.
 
 De beschikbare waarden zijn:
 
 | Waarde | Beschrijving | Status |
 | --- | --- | --- |
-| `movegroup_servo_jog` | Beweegt via MoveIt Servo met joint-jog-commando's. | Standaard; geschikt voor de Teachbot. |
+| `direct_joint_position` | Stuurt begrensde joint-posities op 125 Hz direct naar de position-controller, zonder MoveIt Servo. | Standaard; snel (ca. 1,5 rad/s), maar **zonder collision checking**. Zie `documentation/documentation/movegroup_control_modes.md`. |
+| `movegroup_servo_jog` | Beweegt via MoveIt Servo met joint-jog-commando's. | Geschikt voor de Teachbot; met collision checking, maar maximaal ca. 0,25 rad/s. |
 | `movegroup_servo_twist` | Beweegt via MoveIt Servo met lineaire en hoek-snelheden. | Beschikbaar; vereist een teleoperator die twist-commando's levert. |
 | `movegroup_follow_joint_trajectory` | Stuurt joint-trajecten naar de trajectory-controller. | Beschikbaar. |
 | `joint_position` | Stuurt joint-posities naar de position-controller. | Beschikbaar. |

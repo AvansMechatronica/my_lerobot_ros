@@ -65,7 +65,7 @@ class NativeJointPositionControl:
         """
         joint_positions = action.get("joint_positions")
         if joint_positions is None:
-            raise ValueError("Action must contain 'joint_positions' key.")
+            return {}  # Hold (teachbot disabled): send no new arm command.
         
         self.send_joint_position_command(joint_positions)
         return {}

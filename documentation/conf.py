@@ -42,6 +42,8 @@ html_static_path = ['_static']
 html_logo = "_static/avans-hogeschool.png"
 
 myst_enable_extensions = ["html_admonition", "html_image", "colon_fence", "dollarmath"]
+# Generate anchors for headings up to level 3, so links like page.md#section work.
+myst_heading_anchors = 3
 
 source_suffix = {
     '.rst': 'restructuredtext',

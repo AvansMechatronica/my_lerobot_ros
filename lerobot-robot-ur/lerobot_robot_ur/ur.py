@@ -94,26 +94,37 @@ class Ur(Robot):
             scales = getattr(self.config.ros2_interface, "joint_scale_factors", {})
             arm_joint_names = self.config.ros2_interface.arm_joint_names
 
-            joint_positions = []
+            # Find the teleop joint name that maps to each arm joint
+            teleop_joints = {}
             for arm_joint in arm_joint_names:
-                # Find the teleop joint name that maps to this arm joint
-                teleop_joint = None
-                for k, v in lookup.items():
-                    if v == arm_joint:
-                        teleop_joint = k
-                        break
-                # Try both .pos and plain key
+                teleop_joints[arm_joint] = next((k for k, v in lookup.items() if v == arm_joint), None)
 
-## .pos weg na action.get({xxx}
-                teleop_val = action.get(f"{teleop_joint}", action.get(teleop_joint, 0.0)) if teleop_joint else 0.0
-                offset_deg = offsets.get(arm_joint, 0.0)
-                offset = offset_deg * 3.141592653589793 / 180.0  # convert degrees to radians
-                scale = scales.get(arm_joint, 1.0)
-                arm_val = (teleop_val + offset) * scale
-                joint_positions.append(arm_val)
-            #print(f"Mapped joint positions: {joint_positions}")
-            # Prepare action dict with joint positions and gripper
-            ros_action = {"joint_positions": joint_positions}
+            # Hold: the teleop sends no arm joints (teachbot disabled, or no teachbot data yet).
+            # The arm then gets no new target and stops where it is; the gripper still works.
+            # Never fall back to 0.0 here: that would drive the arm to the offset pose.
+            hold = any(t is None or t not in action for t in teleop_joints.values())
+
+            if hold:
+                ros_action = {"joint_positions": None}
+                # Record the measured position (in teleop units) so a dataset gets the real
+                # pose instead of zeros: teleop = arm / scale - offset.
+                measured = (self.ros2_interface.joint_state or {}).get("position", {})
+                for arm_joint, teleop_joint in teleop_joints.items():
+                    if teleop_joint is None or arm_joint not in measured:
+                        continue
+                    offset = offsets.get(arm_joint, 0.0) * 3.141592653589793 / 180.0
+                    scale = scales.get(arm_joint, 1.0) or 1.0
+                    action[teleop_joint] = measured[arm_joint] / scale - offset
+            else:
+                joint_positions = []
+                for arm_joint in arm_joint_names:
+                    teleop_val = action[teleop_joints[arm_joint]]
+                    offset_deg = offsets.get(arm_joint, 0.0)
+                    offset = offset_deg * 3.141592653589793 / 180.0  # convert degrees to radians
+                    scale = scales.get(arm_joint, 1.0)
+                    joint_positions.append((teleop_val + offset) * scale)
+                # Prepare action dict with joint positions and gripper
+                ros_action = {"joint_positions": joint_positions}
 
 
 ##########gripper toevoegen  aan dictonary

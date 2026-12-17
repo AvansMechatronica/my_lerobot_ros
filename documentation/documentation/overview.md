@@ -32,12 +32,13 @@ Alleen in de Avans LeLab setup zijn controllers voor de UR5 en teachbot beschikb
 De volgende action types worden ondersteund in de `UrROS2Interface`. Deze zijn specefiek voor manipulator armen
 action type | controller type | Opmerking
 --- | --- | --- |
+direct_joint_position | forward_position_controller | Standaard en voorkeur bij gebruik Teachbot teleoperator; snel, maar zonder collision checking
 joint_position | forward_position_controller
 movegroup_follow_joint_trajectory |scaled_joint_trajectory_controller | Voor real-robot
 movegroup_follow_joint_trajectory |joint_trajectory_controller | Voor simulatie
 movegroup_servo_twist | forward_position_controller | Voorkeur bij gebruik teleoprator welke een twist bericht genereert, zoals een joystick teleoperator
 movegroup_servo_pose | forward_position_controller | Nog niet getest
-movegroup_servo_jog | forward_position_controller | Voorkeur bij gebruik Teachbot teleoperator
+movegroup_servo_jog | forward_position_controller | Met collision checking, maar maximaal ca. 0,25 rad/s
 
 ## Lerobot taken
 In deze documentatie wordt beschreven hoe een setup gemaakt kan worden voor een teleoperatie door een joystick of teachbot naar een UR robotarm. Als deze inegraties werken kunnen andere Lerobt taken ook gebruikt worden, zoals het opnemen van datasets.

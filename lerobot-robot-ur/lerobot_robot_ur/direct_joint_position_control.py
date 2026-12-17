@@ -95,18 +95,23 @@ class DirectJointPositionControl:
         cfg = self.config.ros2_interface
         joint_positions = action.get("joint_positions")
         if joint_positions is None:
-            raise ValueError("Action must contain 'joint_positions' key.")
-        if len(joint_positions) != len(cfg.arm_joint_names):
-            raise ValueError(f"Expected {len(cfg.arm_joint_names)} joint positions, got {len(joint_positions)}.")
-
-        target = [
-            min(max(float(p), lo), hi)
-            for p, lo, hi in zip(joint_positions, cfg.min_joint_positions, cfg.max_joint_positions, strict=True)
-        ]
-        with self._lock:
-            self._joint_state = last_joint_state
-            self._target = target
-            self._target_time = time.monotonic()
+            # Hold (teachbot disabled): no target, so the arm brakes now and stays where it is.
+            with self._lock:
+                self._joint_state = last_joint_state
+                self._target = None
+        else:
+            if len(joint_positions) != len(cfg.arm_joint_names):
+                raise ValueError(
+                    f"Expected {len(cfg.arm_joint_names)} joint positions, got {len(joint_positions)}."
+                )
+            target = [
+                min(max(float(p), lo), hi)
+                for p, lo, hi in zip(joint_positions, cfg.min_joint_positions, cfg.max_joint_positions, strict=True)
+            ]
+            with self._lock:
+                self._joint_state = last_joint_state
+                self._target = target
+                self._target_time = time.monotonic()
 
         gripper_val = action.get("gripper")
         if gripper_val is not None and self._gripper_pub is not None:
@@ -177,9 +182,14 @@ class DirectJointPositionControl:
 
         new_pos, new_vel = [], []
         for i, (p, v) in enumerate(zip(self._cmd_pos, self._cmd_vel)):
-            # Stale: brake to a stop (target = position after the braking distance).
-            tgt = p + v * abs(v) / (2.0 * cfg.direct_max_acceleration) if stale else target[i]
-            p, v = step_towards(p, v, tgt, dt, cfg.direct_max_velocity, cfg.direct_max_acceleration, cfg.direct_kp)
+            if stale:
+                # No (fresh) target: decelerate at the maximum rate and stop where we are.
+                v -= math.copysign(min(abs(v), cfg.direct_max_acceleration * dt), v)
+                p += v * dt
+            else:
+                p, v = step_towards(
+                    p, v, target[i], dt, cfg.direct_max_velocity, cfg.direct_max_acceleration, cfg.direct_kp
+                )
             new_pos.append(p)
             new_vel.append(v)
         self._cmd_pos, self._cmd_vel = new_pos, new_vel

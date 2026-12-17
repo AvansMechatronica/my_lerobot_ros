@@ -134,7 +134,12 @@ class Movegroup2ServoJog:
         """
         joint_positions = action.get("joint_positions")
         if joint_positions is None:
-            raise ValueError("Action must contain 'joint_positions' key.")
+            # Hold (teachbot disabled): send no jog, so Servo halts on its command timeout.
+            # Reset the feedforward history so re-enabling does not see a jump.
+            self.previous_time = None
+            self._previous_target = None
+            self._send_gripper(action, last_joint_state)
+            return {}
         if not last_joint_state or "position" not in last_joint_state:
             logger.warning("Joint state not available yet, skipping jog command.")
             return {}
@@ -172,7 +177,14 @@ class Movegroup2ServoJog:
 
         self.jog(displacements, velocities, dt if dt is not None else 0.0, enable_if_disabled=True)
 
-        # Send gripper command (controller expects scale defined in config)
+        self._send_gripper(action, last_joint_state)
+
+        self.previous_time = now
+        self._previous_target = target_positions
+        return {}
+
+    def _send_gripper(self, action: dict[str, Any], last_joint_state) -> None:
+        """Send the gripper command (controller expects meters: 0.0 closed -> 0.085 open)."""
         gripper_val = None
         if "gripper" in action:
             gripper_val = float(action["gripper"])  # expected in controller units or teachbot meters
@@ -180,15 +192,8 @@ class Movegroup2ServoJog:
             gripper_val = float(last_joint_state["gripper"])  # teachbot reports meters (0.0 closed -> 0.085 open) gaat niet meer helemaal dicht
 
         if gripper_val is not None and self._jog_pub_gripper is not None:
-            # Controller expects meters: 0.0 closed -> 0.085 open
             controller_val = max(0.0, min(0.085, gripper_val))
-            gripper_msg = Float64()
-            gripper_msg.data = float(controller_val)
-            self._jog_pub_gripper.publish(gripper_msg)
-
-        self.previous_time = now
-        self._previous_target = target_positions
-        return {}
+            self._jog_pub_gripper.publish(Float64(data=float(controller_val)))
 
     def jog(self, displacements, velocities, duration, enable_if_disabled=True):
         if enable_if_disabled and not self._enabled:

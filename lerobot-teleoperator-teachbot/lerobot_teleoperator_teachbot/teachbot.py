@@ -56,6 +56,13 @@ class Teachbot(Teleoperator):
         if not joint_state or "position" not in joint_state:
             return {}
 
+        if not self.ros2_interface.teachbot_enabled:
+            # Disabled: send no arm joints, only the gripper. The robot then holds its
+            # position (it used to get zeros and drive to the offset pose).
+            if self.config.use_gripper and "gripper" in joint_state:
+                return {"gripper": joint_state["gripper"]}
+            return {}
+
         # Map teachbot joints to arm joints, apply offsets and scale
         mapped_action = {}
         arm_joint_names = getattr(self.config, "arm_joint_names", [])

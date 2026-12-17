@@ -1,9 +1,13 @@
 # Joint Position
 
 :::{note}
-Selecteer in `UrROS2InterfaceConfig` in `config_ur.py` de
-`action_type: ActionType = ActionType.JOINT_POSITION` om deze functionaliteit te
-gebruiken. Dit geldt ook voor LeLab.
+Selecteer deze modus met `--robot.ros2_interface.action_type=joint_position`
+of met `action_type: ActionType = ActionType.JOINT_POSITION` in
+`UrROS2InterfaceConfig` in `config_ur.py`. Kies in LeLab **Joint Position** bij
+**UR control mode** in het robotprofiel. Deze modus stuurt het doel zonder
+begrenzing door en beweegt schokkerig; voor de Teachbot is
+[Direct Joint Position](movegroup_control_modes.md#direct-joint-position) de
+betere keuze.
 :::
 
 ## Real Robot
